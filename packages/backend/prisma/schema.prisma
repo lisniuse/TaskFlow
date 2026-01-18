@@ -1,0 +1,124 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id        Int      @id @default(autoincrement())
+  username  String   @unique
+  email     String   @unique
+  password  String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  createdTeams Team[] @relation("TeamCreator")
+  teams        TeamMember[]
+  
+  createdTasks     Task[] @relation("TaskCreator")
+  assignedTasks    Task[] @relation("TaskAssignees")
+  followedTasks    Task[] @relation("TaskFollowers")
+  
+  taskHistory      TaskHistory[]
+}
+
+model Team {
+  id        Int      @id @default(autoincrement())
+  name      String
+  creatorId Int
+  creator   User     @relation("TeamCreator", fields: [creatorId], references: [id])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  members TeamMember[]
+  tasks   Task[]
+  sections TaskSection[]
+}
+
+model TaskSection {
+  id        Int      @id @default(autoincrement())
+  name      String
+  teamId    Int
+  team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  
+  tasks     Task[]
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model TeamMember {
+  teamId   Int
+  userId   Int
+  joinedAt DateTime @default(now())
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([teamId, userId])
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  DONE
+}
+
+model Task {
+  id          Int        @id @default(autoincrement())
+  title       String
+  description String?
+  status      TaskStatus @default(TODO)
+  dueDate     DateTime?
+  
+  teamId      Int
+  team        Team       @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  
+  sectionId   Int?
+  section     TaskSection? @relation(fields: [sectionId], references: [id])
+
+  creatorId   Int
+  creator     User       @relation("TaskCreator", fields: [creatorId], references: [id])
+  
+  // Self-relation for subtasks
+  parentTaskId Int?
+  parentTask   Task?   @relation("SubTasks", fields: [parentTaskId], references: [id], onDelete: Cascade)
+  subTasks     Task[]  @relation("SubTasks")
+
+  // Many-to-many relations
+  assignees User[] @relation("TaskAssignees")
+  followers User[] @relation("TaskFollowers")
+
+  history     TaskHistory[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+enum HistoryActionType {
+  CREATE
+  UPDATE
+  STATUS_CHANGE
+  COMMENT
+  DELETE // Logical delete if needed, or just for history log
+  ADD_SUBTASK
+}
+
+model TaskHistory {
+  id         Int               @id @default(autoincrement())
+  taskId     Int
+  task       Task              @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  
+  operatorId Int
+  operator   User              @relation(fields: [operatorId], references: [id])
+  
+  actionType HistoryActionType
+  content    String?           // JSON string or plain text for comments
+  
+  createdAt  DateTime          @default(now())
+}
